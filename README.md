@@ -7,6 +7,7 @@ It's a Windows app that works offline and keeps meets in sync between computers 
 ## Features
 
 - **Meets library**: create a meet with just a name and date. Older meets stay listed by year to reopen, reprint or copy for next year.
+- **Club entry forms**: import the Excel forms sent out to clubs and schools (one sheet per age group, with the age group and club in the top lines). The age group inside each sheet wins over the tab name, a per-athlete Category column (e.g. `O/35`) refines it, and several clubs' forms can be imported at once.
 - **Import Excel workbooks**: turn an existing meet workbook (the original `.xlsm` layout) into a meet. This brings in competition details, races, athletes, results, clubs, age categories and team sizes, plus late entries typed only on the results sheets.
 - **Program**: races with one or more age categories each. Combined races are still ranked and team-scored per category.
 - **Athletes**: copy from Excel, Google Sheets or a website and press **Ctrl+V**. Columns, clubs and age categories are matched automatically. You confirm anything uncertain, and those choices are remembered. `.xlsx` and `.csv` files can be imported directly.

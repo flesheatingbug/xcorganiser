@@ -639,6 +639,7 @@
   function pickWorkbook() {
     const inp = $('#file-import');
     inp.value = '';
+    inp.multiple = false;
     inp.onchange = async () => {
       const f = inp.files[0]; if (!f) return;
       try {
@@ -1101,7 +1102,7 @@
         m.body.innerHTML = `
           <div class="grid g2" style="grid-template-columns:2fr 1fr">
             <div><textarea class="paste-zone" id="imp-zone" placeholder="Click here and press Ctrl+V to paste…"></textarea>
-              <div class="row" style="margin-top:8px"><button class="btn" id="imp-clip">Paste from clipboard</button><button class="btn" id="imp-file">…or choose a file (.xlsx, .csv)</button><button class="btn" id="imp-parse">Use typed text</button></div></div>
+              <div class="row" style="margin-top:8px"><button class="btn" id="imp-clip">Paste from clipboard</button><button class="btn" id="imp-file">…or choose files (.xlsx, .csv)</button><button class="btn" id="imp-parse">Use typed text</button></div></div>
             <div class="small" style="line-height:1.6">
               <b>How to copy from a website</b>
               <ol style="padding-left:18px;margin:6px 0">
@@ -1110,6 +1111,7 @@
                 <li>Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, click the box, and press <kbd>Ctrl</kbd>+<kbd>V</kbd>.</li>
               </ol>
               <p class="muted">Works with tables from websites, Excel, Google Sheets, CSV, or one athlete per line. Headings like “U12 Girls” or a club name above a group of athletes are recognised.</p>
+              <p class="muted"><b>Club entry forms</b> (one sheet per age group, with the age group and club at the top) can be chosen as files — pick several clubs' forms at once.</p>
             </div>
           </div>`;
         const z = $('#imp-zone', m.body);
@@ -1272,30 +1274,47 @@
       },
     });
   }
+  /** Read one spreadsheet/CSV/HTML file into rows for the paste importer. Returns {rows, label} or null if handled elsewhere. */
+  async function fileToRows(f, single) {
+    if (/\.(xlsx|xlsm)$/i.test(f.name)) {
+      const sheets = await X.readXlsx(await f.arrayBuffer());
+      if (X.isMeetWorkbook(sheets)) {
+        if (single && confirm(`${f.name} looks like a complete meet workbook (it has Program and Entries sheets).\n\nOK — import it as a NEW meet, with its races, athletes and results.\nCancel — just add its athletes to this meet.`)) { workbookDialog(sheets, f.name); return null; }
+        const en = sheets.find(sh => sh.name.toLowerCase() === 'entries');
+        return { rows: en.rows, label: f.name + ' — Entries' };
+      }
+      // club entry form: one sheet per age group, age group + club in the top lines
+      if (X.isEntryForm(sheets, derive().catMatch)) return { rows: X.entryFormRows(sheets, { catMatch: derive().catMatch }), label: f.name, form: true };
+      const rows = [];
+      for (const sh of sheets) {
+        if (!sh.rows.some(r => r.some(c => c !== ''))) continue;
+        if (sheets.length > 1) rows.push([sh.name]);
+        rows.push(...sh.rows);
+      }
+      return { rows, label: f.name };
+    }
+    if (/\.html?$/i.test(f.name)) return { rows: X.parseHtmlTables(await f.text()) || [], label: f.name };
+    return { rows: X.parseDelimited(await f.text()), label: f.name };
+  }
   function pickImportFile(cb) {
     const inp = $('#file-import');
     inp.value = '';
+    inp.multiple = true;
     inp.onchange = async () => {
-      const f = inp.files[0]; if (!f) return;
-      try {
-        if (/\.(xlsx|xlsm)$/i.test(f.name)) {
-          const sheets = await X.readXlsx(await f.arrayBuffer());
-          if (X.isMeetWorkbook(sheets) && confirm(`${f.name} looks like a complete meet workbook (it has Program and Entries sheets).\n\nOK — import it as a NEW meet, with its races, athletes and results.\nCancel — just add its athletes to this meet.`)) { workbookDialog(sheets, f.name); return; }
-          if (X.isMeetWorkbook(sheets)) { const en = sheets.find(sh => sh.name.toLowerCase() === 'entries'); cb(en.rows, f.name + ' — Entries'); return; }
-          const rows = [];
-          for (const sh of sheets) {
-            if (!sh.rows.some(r => r.some(c => c !== ''))) continue;
-            if (sheets.length > 1) rows.push([sh.name]);
-            rows.push(...sh.rows);
-          }
-          cb(rows, f.name);
-        } else if (/\.html?$/i.test(f.name)) cb(X.parseHtmlTables(await f.text()) || [], f.name);
-        else cb(X.parseDelimited(await f.text()), f.name);
-      } catch (e) { toast('Could not read ' + f.name + ': ' + e.message, true); }
+      const files = [...inp.files]; if (!files.length) return;
+      const all = []; const labels = [];
+      for (const f of files) {
+        try {
+          const r = await fileToRows(f, files.length === 1);
+          if (!r) return; // opened as a whole meet instead
+          if (r.form && all.length) all.push(...r.rows.slice(1)); else all.push(...r.rows); // entry forms share one header row
+          labels.push(r.label);
+        } catch (e) { toast('Could not read ' + f.name + ': ' + e.message, true); }
+      }
+      if (all.length) cb(all, labels.length > 1 ? `${labels.length} files` : labels[0]);
     };
     inp.click();
   }
-
 
   // ================================================================ email athlete lists (opens the default email app)
   const MAILTO_MAX = 1900; // Windows / mail apps cut mailto links at roughly 2000 characters

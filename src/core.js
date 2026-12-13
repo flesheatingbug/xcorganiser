@@ -26,7 +26,7 @@
   // ---------------------------------------------------------------- clubs
   const CLUB_NOISE = /\b(a\.?\s?c\.?|athletics?|athletic|club|harriers?|running|road ?runners?|track|triathlon|t\.?c\.?|r\.?c\.?|and|&|the)\b/g;
   function clubKey(name) {
-    let s = stripAccents(lc(name)).replace(/[.']/g, '').replace(/[^a-z0-9& ]+/g, ' ');
+    let s = stripAccents(lc(name)).replace(/'/g, '').replace(/\b([a-z])\.(?=[a-z]{2,})/g, '$1 ').replace(/\./g, '').replace(/[^a-z0-9& ]+/g, ' ');
     return s.replace(/\s+/g, ' ').trim();
   }
   function clubCore(name) {
@@ -43,6 +43,17 @@
       if (x.code) byCode.set(x.code, x.t);
     }
     const alias = new Map(Object.entries(aliases || {}).map(([k, v]) => [clubKey(k), v]));
+    // word-by-word comparison that understands short forms: Ibrick = Ibrickane, N = North, Kilmurry ~ Kilmurray
+    const words = str => str.split(' ').filter(Boolean);
+    const wordsAlike = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)))
+      || (a.length === 1 && b.startsWith(a)) || (b.length === 1 && a.startsWith(b))
+      || (a.length >= 5 && b.length >= 5 && levenshtein(a, b) <= 1);
+    const wordScore = (qa, ca) => {
+      if (!qa.length || !ca.length) return 0;
+      const used = new Set(); let hit = 0;
+      for (const w of qa) { const j = ca.findIndex((c, k) => !used.has(k) && wordsAlike(w, c)); if (j >= 0) { used.add(j); hit++; } }
+      return hit / Math.max(qa.length, ca.length);
+    };
     return function match(text) {
       const raw = norm(text);
       if (!raw) return null;
@@ -63,6 +74,8 @@
         let s2 = score;
         // prefix / containment bonus ("Leevale" vs "Leevale A.C.")
         if (x.core.startsWith(core) || core.startsWith(x.core)) s2 = Math.max(s2, 0.9);
+        const ws = wordScore(words(core), words(x.core));
+        if (ws === 1 && words(core).length >= 2) s2 = Math.max(s2, 0.93); else s2 = Math.max(s2, ws * 0.85);
         if (!best || s2 > best.score) best = { team: x.t, score: s2, exact: false };
       }
       return best && best.score >= 0.6 ? best : null;
@@ -83,6 +96,7 @@
   function catTokens(text) {
     let s = stripAccents(lc(text))
       .replace(/under[\s-]*(\d+)/g, 'u$1').replace(/over[\s-]*(\d+)/g, 'o$1')
+      .replace(/\b([uo])\s*[\/.]\s*(\d+)/g, '$1$2')               // O/35, U.12
       .replace(/\b([uo])[\s-]+(\d+)/g, '$1$2')
       .replace(/\b([uo])(\d+)(?:'?s)\b/g, '$1$2')            // U12s / U12's
       .replace(/\b([uo])(\d+)([gbmfw])\b/g, '$1$2 $3')         // U12G / U12B / O35M
@@ -111,6 +125,13 @@
       const t = catTokens(c.name);
       return { name: c.name, tokens: t.tokens, gender: c.gender || t.gender, style: t.style, code: lc(c.code) };
     });
+    const vocab = new Set(list.flatMap(c => [...c.tokens]));
+    const fixWord = w => {
+      if (vocab.has(w) || w.length < 5 || /\d/.test(w)) return w;
+      let best = null, bd = 3;
+      for (const v of vocab) { if (/\d/.test(v)) continue; const d = levenshtein(w, v); if (d < bd) { bd = d; best = v; } }
+      return best && bd <= (w.length >= 8 ? 2 : 1) ? best : w;
+    };
     const pick = (cands, g, style) => {
       if (cands.length > 1 && g) { const gc = cands.filter(c => c.gender === g); if (gc.length) cands = gc; }
       if (cands.length > 1 && style) { const sc = cands.filter(c => c.style === style); if (sc.length) cands = sc; }
@@ -122,6 +143,7 @@
       if (!raw) return '';
       if (exact.has(lc(raw))) return exact.get(lc(raw));
       const t = catTokens(raw);
+      t.tokens = new Set([...t.tokens].map(fixWord));          // "Interemediate" -> intermediate
       const g = (t.gender === 'X' ? '' : t.gender) || parseGender(genderHint);
       // team categories (e.g. "Men O35 Team") are only for team scoring, never an athlete's own category
       const pool = list.filter(c => (t.tokens.has('team') || !c.tokens.has('team')) && (!g || !c.gender || c.gender === g));
@@ -309,7 +331,7 @@
     scoringTeam: /^(scoring ?team|team ?scoring|team ?scoring ?name|scoring ?club)$/,
     county: /^(county|county ?scoring ?name|co\.?)$/,
     province: /^(province|province ?scoring ?name|region)$/,
-    reg: /^(reg|reg ?#|reg ?no|registration|registration ?(no|number)|licence|license|licence ?no|aai ?(no|number)|member ?(no|number|id)|membership ?(no|number))$/,
+    reg: /^(reg|reg\.? ?(#|no\.?|num|number)|registration|registration ?(no|number)|licence|license|licence ?no|aai ?(no|number)|member ?(no|number|id)|membership ?(no|number))$/,
     mastersTeam: /^(masters ?club ?team|masters ?team)$/,
     mastersCountyTeam: /^(masters ?county ?team)$/,
     position: /^(pos|position|place|plc|rank)$/,
@@ -960,11 +982,91 @@
     return JSON.stringify(v);
   }
 
+  // ---------------------------------------------------------------- club entry forms (one sheet per age group)
+  /*
+   * Forms sent to clubs/schools: each sheet is one age group, with a few heading lines at the top
+   * (meet title, age group, club), an optional "Name | Reg Number | D.O.B | Category" header row,
+   * then one athlete per row. The tab name is often out of date, so the heading inside the sheet
+   * wins; a per-athlete Category column (e.g. "O/35" on a Masters sheet) refines the sheet's group.
+   */
+  const TITLE_RE = /\b(19|20)\d{2}\b|cross ?country|championships?|athletics|entry form|\bxc\b/i;
+  function sheetLayout(rows) {
+    for (let i = 0; i < Math.min(rows.length, 15); i++) {
+      const fs = (rows[i] || []).map(c => headerField(String(c == null ? '' : c)));
+      if (fs.some(f => f === 'name' || f === 'first' || f === 'last')) {
+        const cols = {}; fs.forEach((f, k) => { if (f && !(f in cols)) cols[f] = k; });
+        return { header: i, cols };
+      }
+    }
+    return null;
+  }
+  /** Is this an entry-form workbook? (several sheets whose top lines name an age group) */
+  function isEntryForm(sheets, catMatch) {
+    let n = 0;
+    for (const sh of sheets) {
+      const top = (sh.rows || []).slice(0, 6).map(r => (r || []).filter(c => c !== '' && c != null));
+      if (top.some(r => r.length === 1 && catMatch(String(r[0]))) || catMatch(sh.name)) n++;
+    }
+    return n >= 1 && n >= sheets.length / 2;
+  }
+  /**
+   * Turn an entry-form workbook into one table:
+   *   Name | Age Category | Club | Reg Number | D.O.B | Sheet
+   * Category is the matched category name when recognised, otherwise the text as written.
+   */
+  function entryFormRows(sheets, { catMatch }) {
+    const out = [['Name', 'Age Category', 'Club', 'Reg Number', 'D.O.B', 'Sheet']];
+    const layouts = sheets.map(sh => sheetLayout(sh.rows || []));
+    // the usual header position, for sheets that left the header row out
+    const counts = {}; layouts.forEach(l => { if (l) counts[l.header] = (counts[l.header] || 0) + 1; });
+    const usual = Object.keys(counts).length ? +Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0] : null;
+    const usualCols = (layouts.find(l => l && l.header === usual) || {}).cols || {};
+    sheets.forEach((sh, si) => {
+      if (sh.state && sh.state !== 'visible') return;
+      const rows = (sh.rows || []).map(r => (r || []).map(c => (typeof c === 'string' ? norm(c) : c)));
+      const lay = layouts[si];
+      const dataStart = lay ? lay.header + 1 : usual != null ? usual : 0;
+      const cols = lay ? lay.cols : usualCols;
+      // heading lines above the athletes
+      const heads = [];
+      for (let i = 0; i < Math.min(lay ? lay.header : dataStart, rows.length); i++) {
+        const cells = rows[i].filter(c => c !== '' && c != null);
+        if (cells.length === 1) heads.push(String(cells[0]));
+      }
+      const notTitle = heads.filter(h => !TITLE_RE.test(h));
+      let catText = '', club = '';
+      const catIdx = notTitle.findIndex(h => catMatch(h));
+      if (catIdx >= 0) { catText = notTitle[catIdx]; club = notTitle.filter((_, k) => k !== catIdx).pop() || ''; }
+      else if (notTitle.length >= 2) { catText = notTitle[0]; club = notTitle[notTitle.length - 1]; }
+      else if (notTitle.length === 1) { if (catMatch(sh.name)) club = notTitle[0]; else catText = notTitle[0]; }
+      const sheetCat = catMatch(catText) || (catText ? '' : catMatch(sh.name));
+      const shownCat = sheetCat || catText || sh.name;
+      // the name column: header if present, else the column with the most text below the headings
+      let nameCol = cols.name != null ? cols.name : cols.first;
+      if (nameCol == null) {
+        const tally = {};
+        rows.slice(dataStart).forEach(r => r.forEach((c, k) => { if (typeof c === 'string' && /\p{L}/u.test(c)) tally[k] = (tally[k] || 0) + 1; }));
+        nameCol = +(Object.entries(tally).sort((a, b) => b[1] - a[1])[0] || [0])[0];
+      }
+      for (let i = dataStart; i < rows.length; i++) {
+        const r = rows[i];
+        let name = cols.first != null && cols.last != null ? [r[cols.first], r[cols.last]].filter(Boolean).join(' ') : r[nameCol];
+        name = norm(name);
+        if (!name || !/\p{L}/u.test(name) || headerField(name) === 'name' || TITLE_RE.test(name)) continue;
+        const rowCatText = cols.category != null ? norm(r[cols.category]) : '';
+        let cat = shownCat;
+        if (rowCatText) cat = catMatch(rowCatText) || catMatch(`${sheetCat || catText} ${rowCatText}`) || `${catText || sh.name} ${rowCatText}`;
+        out.push([name, cat, (cols.team != null && norm(r[cols.team])) || club, cols.reg != null ? r[cols.reg] : '', cols.dob != null ? r[cols.dob] : '', sh.name]);
+      }
+    });
+    return out;
+  }
+
   root.XC = {
     norm, lc, levenshtein, clubKey, clubCore, makeClubMatcher, parseGender, catTokens, makeCategoryMatcher,
     catDobRange, categoryFromDob, parseDate, formatName, splitFullName, titleCase, parseDelimited, parseCSV,
     parseHtmlTables, FIELDS, headerField, detectColumns, rowsToRecords, computeTeams, scoreEvent, validate,
-    buildXlsx, readXlsx, crc32, colName, isMeetWorkbook, importWorkbook, wbTime, planSync, stableStringify,
+    buildXlsx, readXlsx, crc32, colName, isMeetWorkbook, importWorkbook, wbTime, planSync, stableStringify, isEntryForm, entryFormRows,
   };
   if (typeof module !== 'undefined') module.exports = root.XC;
 })(typeof window !== 'undefined' ? window : globalThis);

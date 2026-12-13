@@ -150,4 +150,23 @@ test('sync planning', () => {
   assert.strictEqual(XC.stableStringify({ b: 1, a: [1, { d: 2, c: 3 }] }), XC.stableStringify({ a: [1, { c: 3, d: 2 }], b: 1 }));
 });
 
+test('club entry form workbook (one sheet per age group)', () => {
+  const catMatch = XC.makeCategoryMatcher(seed.ageCategories);
+  const sheet = (name, heads, header, rows) => ({ name, state: 'visible', rows: [...heads.map(h => ['', h]), ...(header ? [['', ...header]] : []), ...rows.map(r => ['', ...r])] });
+  const form = [
+    sheet('Girls U8', ['Example Athletics Cross Country 2026', 'Girls Under 9', 'Kilmurry Ibrickane/North Clare '], null, [['Ann Test'], ['Bea Test']]), // no header row
+    sheet('Boys U10', ['Example Athletics Cross Country 2026', 'Boys Under11', 'Kilmurry Ibrickane North Clare'], ['Name', 'Reg Number', 'D.O.B'], [['Cal Test', 'R1', ''], ['', '', '']]),
+    sheet('Novice Ladies', ['Example Athletics Cross Country 2026', 'Interemediate Ladies', 'Kilmurry Ibrickane North Clare'], ['Name', 'Reg Number', 'D.O.B', 'Category'], [['Dee Test', '', '', '']]),
+    sheet('Masters Men', ['Example Athletics Cross Country 2026', 'Masters Men', 'Kilmurry Ibrickane/North Clare '], ['Name', 'Reg Number', 'D.O.B', 'Category'], [['Ed Test', '', '', 'O/35'], ['Finn Test', '', '', 'O/50']]),
+  ];
+  assert.ok(XC.isEntryForm(form, catMatch));
+  const rows = XC.entryFormRows(form, { catMatch });
+  assert.deepStrictEqual(rows.slice(1).map(r => [r[0], r[1]]), [
+    ['Ann Test', 'U9 Girls'], ['Bea Test', 'U9 Girls'], ['Cal Test', 'U11 Boys'], ['Dee Test', 'Intermediate Women'], ['Ed Test', 'Masters Men O35'], ['Finn Test', 'Masters Men O50']]);
+  assert.strictEqual(rows[3][3], 'R1');
+  const club = XC.makeClubMatcher(seed.teams)(rows[1][2]);
+  assert.strictEqual(club.team.name, 'Kilmurray/Ibrick/N.Clare A.C.'); // short forms: Ibrick, N.
+  assert.ok(club.score >= 0.9);
+});
+
 console.log(`\n${passed} tests passed`);
