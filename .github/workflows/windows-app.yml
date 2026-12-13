@@ -65,7 +65,9 @@ jobs:
           cp src-tauri/target/release/bundle/nsis/*-setup.exe release/XC-Organiser-setup.exe
           SHA=$(sha256sum release/XC-Organiser-setup.exe | cut -d' ' -f1)
           SIZE=$(stat -c%s release/XC-Organiser-setup.exe)
-          URL="https://github.com/${{ github.repository }}/releases/download/latest-windows/XC-Organiser-setup.exe"
+          # Versions up to 1.4.8 only accept downloads from the repo's old name (meetmanager);
+          # GitHub redirects it here. Newer versions accept both.
+          URL="https://github.com/flesheatingbug/meetmanager/releases/download/latest-windows/XC-Organiser-setup.exe"
           node -e "require('fs').writeFileSync('release/latest.json', JSON.stringify({version:'$VERSION', url:'$URL', sha256:'$SHA', size:$SIZE, commit:'${GITHUB_SHA::7}', published:new Date().toISOString()}, null, 2))"
           cat release/latest.json
 

@@ -14,7 +14,7 @@ A Windows app for running cross-country and road-race meets. It does what the
   - Export everything to Excel
 
 THERE IS NOW A PROPER WINDOWS APP that also syncs meets between computers
-through OneDrive: https://github.com/flesheatingbug/meetmanager/releases
+through OneDrive: https://github.com/flesheatingbug/xcorganiser/releases
 This folder is the no-install browser version (no sync).
 
 GETTING STARTED (Windows)

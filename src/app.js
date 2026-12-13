@@ -403,7 +403,7 @@
     return '';
   }
   function updateRowHtml() {
-    if (!isApp) return `<span class="muted">XC Organiser ${esc(APP_VERSION)} · browser version (no sync or auto-update) — the Windows app is on <a href="https://github.com/flesheatingbug/meetmanager/releases/latest" target="_blank" rel="noopener">GitHub</a></span>`;
+    if (!isApp) return `<span class="muted">XC Organiser ${esc(APP_VERSION)} · browser version (no sync or auto-update) — the Windows app is on <a href="https://github.com/flesheatingbug/xcorganiser/releases/latest" target="_blank" rel="noopener">GitHub</a></span>`;
     const ready = Upd.state === 'ready';
     return `<span class="muted">XC Organiser ${esc(Upd.current || APP_VERSION)}</span>
       <button class="btn small" data-act="upd-check" ${Upd.state === 'downloading' || Upd.state === 'installing' ? 'disabled' : ''}>Check for updates</button>
@@ -1775,7 +1775,7 @@
     'upd-check'() { updateCheck(true); },
     'upd-install'() { installUpdate(); },
     'upd-pill'() { if (Upd.state === 'ready') installUpdate(); else { ui.tab = 'meets'; render(); } },
-    'upd-notes'() { if (isApp) invoke('open_releases').catch(() => {}); else window.open('https://github.com/flesheatingbug/meetmanager/releases/latest', '_blank'); },
+    'upd-notes'() { if (isApp) invoke('open_releases').catch(() => {}); else window.open('https://github.com/flesheatingbug/xcorganiser/releases/latest', '_blank'); },
     'meet-backup'() { backupAll(); },
     async 'meet-del'(el) {
       const m = summaries.find(x => x.id === el.dataset.id); if (!m) return;

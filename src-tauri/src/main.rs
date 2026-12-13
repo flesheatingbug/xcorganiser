@@ -14,8 +14,14 @@ use tauri::Emitter;
 
 /// Published by the GitHub workflow on every build of main (rolling "latest-windows" release).
 const UPDATE_URL: &str =
-    "https://github.com/flesheatingbug/meetmanager/releases/download/latest-windows/latest.json";
-const RELEASES_PAGE: &str = "https://github.com/flesheatingbug/meetmanager/releases/latest";
+    "https://github.com/flesheatingbug/xcorganiser/releases/download/latest-windows/latest.json";
+const RELEASES_PAGE: &str = "https://github.com/flesheatingbug/xcorganiser/releases/latest";
+/// The repo was renamed from "meetmanager"; GitHub redirects the old address, which
+/// latest.json still uses so that versions up to 1.4.8 keep updating.
+const DOWNLOAD_PREFIXES: [&str; 2] = [
+    "https://github.com/flesheatingbug/xcorganiser/releases/download/",
+    "https://github.com/flesheatingbug/meetmanager/releases/download/",
+];
 
 #[derive(Serialize)]
 struct FileInfo {
@@ -182,7 +188,7 @@ async fn update_download(
     sha256: String,
     version: String,
 ) -> Result<String, String> {
-    if !url.starts_with("https://github.com/flesheatingbug/meetmanager/releases/download/") {
+    if !DOWNLOAD_PREFIXES.iter().any(|p| url.starts_with(p)) {
         return Err("Unexpected download address".into());
     }
     tauri::async_runtime::spawn_blocking(move || {

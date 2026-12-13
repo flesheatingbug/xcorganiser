@@ -20,7 +20,7 @@ It's a Windows app that works offline and keeps meets in sync between computers 
 
 ## Installing (Windows)
 
-Download **[XC-Organiser-setup.exe](https://github.com/flesheatingbug/meetmanager/releases/download/latest-windows/XC-Organiser-setup.exe)** (from the [latest release](https://github.com/flesheatingbug/meetmanager/releases/latest)) and run it. It installs per user, so no admin rights are needed. The installer isn't code-signed, so SmartScreen may warn: choose **More info → Run anyway**.
+Download **[XC-Organiser-setup.exe](https://github.com/flesheatingbug/xcorganiser/releases/download/latest-windows/XC-Organiser-setup.exe)** (from the [latest release](https://github.com/flesheatingbug/xcorganiser/releases/latest)) and run it. It installs per user, so no admin rights are needed. The installer isn't code-signed, so SmartScreen may warn: choose **More info → Run anyway**.
 
 **Updates are automatic.** The app checks on startup and every few hours, downloads new versions in the background (checking the installer's SHA-256 against the release's `latest.json`), and shows **↺ Restart to update**. Clicking it closes the app, installs silently and reopens it. There's also **Check for updates** at the bottom of the Meets screen.
 
